@@ -25,6 +25,24 @@ from reportlab.lib.units import inch
 
 load_dotenv()
 
+def _init_upload_dir():
+    local_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads")
+    try:
+        os.makedirs(local_dir, exist_ok=True)
+        # Test if we can write to this directory (Vercel is read-only)
+        test_file = os.path.join(local_dir, ".write_test")
+        with open(test_file, "w") as f:
+            f.write("test")
+        os.remove(test_file)
+        return local_dir
+    except (OSError, IOError):
+        # Fallback to /tmp/uploads on read-only environments (like Vercel)
+        tmp_dir = os.path.join("/tmp", "uploads")
+        os.makedirs(tmp_dir, exist_ok=True)
+        return tmp_dir
+
+UPLOAD_DIR = _init_upload_dir()
+
 # ─────────────────────────────────────────────────────────────────────
 # RAG RETRIEVAL ENGINE: Government Schemes
 # ─────────────────────────────────────────────────────────────────────
@@ -790,7 +808,7 @@ class FarmData(BaseModel):
 
 def generate_pdf_report(data: FarmData, rec_data: dict) -> str:
     # Ensure reports folder exists inside uploads
-    reports_dir = os.path.join(os.path.dirname(__file__), "uploads", "reports")
+    reports_dir = os.path.join(UPLOAD_DIR, "reports")
     os.makedirs(reports_dir, exist_ok=True)
     
     unique_id = uuid.uuid4().hex[:8]
@@ -1143,7 +1161,7 @@ Rules:
 
 @app.get("/api/chat/memory")
 async def get_chat_memory(email: str):
-    memory_file = os.path.join(os.path.dirname(__file__), "uploads", "chat_memory.json")
+    memory_file = os.path.join(UPLOAD_DIR, "chat_memory.json")
     if os.path.exists(memory_file):
         try:
             with open(memory_file, "r", encoding="utf-8") as f:
@@ -1158,7 +1176,7 @@ async def get_chat_memory(email: str):
 
 @app.delete("/api/chat/memory")
 async def delete_chat_memory(email: str):
-    memory_file = os.path.join(os.path.dirname(__file__), "uploads", "chat_memory.json")
+    memory_file = os.path.join(UPLOAD_DIR, "chat_memory.json")
     if os.path.exists(memory_file):
         try:
             with open(memory_file, "r", encoding="utf-8") as f:
@@ -1246,7 +1264,6 @@ async def chat_endpoint(
         unique_filename = f"{uuid.uuid4()}{file_ext}"
         
         # Ensure uploads dir exists
-        UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")
         os.makedirs(UPLOAD_DIR, exist_ok=True)
         saved_path = os.path.join(UPLOAD_DIR, unique_filename)
         
@@ -1284,7 +1301,7 @@ async def chat_endpoint(
             # Save to memory if email is provided
             if email and email.strip():
                 cleaned_email = email.strip().lower()
-                memory_file = os.path.join(os.path.dirname(__file__), "uploads", "chat_memory.json")
+                memory_file = os.path.join(UPLOAD_DIR, "chat_memory.json")
                 memory_db = {}
                 if os.path.exists(memory_file):
                     try:
@@ -1313,7 +1330,7 @@ async def chat_endpoint(
     last_disease = None
     if email and email.strip():
         cleaned_email = email.strip().lower()
-        memory_file = os.path.join(os.path.dirname(__file__), "uploads", "chat_memory.json")
+        memory_file = os.path.join(UPLOAD_DIR, "chat_memory.json")
         if os.path.exists(memory_file):
             try:
                 with open(memory_file, "r", encoding="utf-8") as f:
@@ -1542,8 +1559,6 @@ async def get_market_prices(state: Optional[str] = None):
     return {"prices": results}
 
 # Mount static files for uploaded images
-UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 # Serve React static files in production
